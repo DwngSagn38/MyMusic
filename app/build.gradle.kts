@@ -26,6 +26,12 @@ android {
             )
         }
     }
+
+    //noinspection WrongGradleMethod
+    base {
+        archivesName = "${rootProject.name}_${defaultConfig.versionName}"
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
