@@ -1,16 +1,21 @@
 package com.example.mymusic.service
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.example.mymusic.model.MusicItem
+import com.example.mymusic.utils.GoogleDriveUtils
 import com.example.mymusic.widget.MusicWidgetUpdater
 
 class MusicPlayerService private constructor(context: Context) {
 
     private val appContext = context.applicationContext
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext).build()
+    private val exoPlayer: ExoPlayer = buildPlayer(appContext)
     private var originalPlaylist: List<MusicItem> = emptyList()
     private var playOrder: MutableList<Int> = mutableListOf()
     private var orderPosition: Int = -1
@@ -34,6 +39,18 @@ class MusicPlayerService private constructor(context: Context) {
                 notifyWidget()
             }
         })
+    }
+
+    private fun buildPlayer(context: Context): ExoPlayer {
+        // API key Android-restricted cần package + SHA-1 khi stream Drive.
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("MyMusic-Android")
+            .setDefaultRequestProperties(GoogleDriveUtils.androidApiKeyHeaders(context))
+            .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+        return ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
     }
 
     fun setPlaylist(playlist: List<MusicItem>, startIndex: Int = 0) {
@@ -240,12 +257,8 @@ class MusicPlayerService private constructor(context: Context) {
     }
 
     private fun playMedia(musicItem: MusicItem) {
-        val mediaItem = if (musicItem.uri != null) {
-            MediaItem.fromUri(musicItem.uri)
-        } else {
-            MediaItem.fromUri(android.net.Uri.parse(musicItem.path))
-        }
-        exoPlayer.setMediaItem(mediaItem)
+        val uri = musicItem.uri ?: Uri.parse(musicItem.path)
+        exoPlayer.setMediaItem(MediaItem.fromUri(uri))
         exoPlayer.prepare()
         exoPlayer.play()
         notifyWidget()

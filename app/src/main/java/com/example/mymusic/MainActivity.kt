@@ -9,6 +9,7 @@ import androidx.viewpager2.widget.ViewPager2
 import android.content.Intent
 import android.util.Log
 import androidx.media3.common.Player
+import com.example.mymusic.fragment.DriveBrowserFragment
 import com.example.mymusic.fragment.LocalMusicFragment
 import com.example.mymusic.fragment.VideoConvertFragment
 import com.example.mymusic.fragment.YouTubeDownloadFragment
@@ -63,7 +64,8 @@ class MainActivity : AppCompatActivity() {
             tab.text = when (position) {
                 0 -> getString(R.string.local_music)
                 1 -> getString(R.string.youtube_download)
-                2 -> getString(R.string.convert_video)
+                2 -> getString(R.string.drive_tab)
+                3 -> getString(R.string.convert_video)
                 else -> ""
             }
         }.attach()
@@ -100,7 +102,7 @@ class MainActivity : AppCompatActivity() {
             localFragment?.refreshMusicList()
         }
 
-        val convertFragment = adapter.getFragment(2) as? VideoConvertFragment
+        val convertFragment = adapter.getFragment(3) as? VideoConvertFragment
         convertFragment?.setOnMusicSelectedListener { music ->
             playMusic(music)
         }
@@ -327,13 +329,14 @@ class MainActivity : AppCompatActivity() {
 
         private val fragments = mutableMapOf<Int, Fragment>()
 
-        override fun getItemCount(): Int = 3
+        override fun getItemCount(): Int = 4
 
         override fun createFragment(position: Int): Fragment {
             val fragment = when (position) {
                 0 -> LocalMusicFragment()
                 1 -> YouTubeDownloadFragment()
-                2 -> VideoConvertFragment()
+                2 -> DriveBrowserFragment()
+                3 -> VideoConvertFragment()
                 else -> LocalMusicFragment()
             }
             fragments[position] = fragment

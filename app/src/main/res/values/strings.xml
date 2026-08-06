@@ -83,5 +83,22 @@
     <string name="youtube_server_ip_optional">IP server cũ (tùy chọn)</string>
     <string name="download_audio">Tải audio</string>
     <string name="youtube_download_failed">Tải thất bại. Kiểm tra mạng hoặc thử video khác.</string>
+    <string name="drive_tab">Google Drive</string>
+    <string name="drive_hint">Dán link thư mục/file Drive (Anyone with the link). App tự dùng API key trong code; key phải cho phép package app + SHA-1 và bật Drive API.</string>
+    <string name="drive_api_key_hint">Google API Key (để trống = dùng key mặc định)</string>
+    <string name="drive_link_hint">Link thư mục hoặc file Drive</string>
+    <string name="drive_open">Mở Drive</string>
+    <string name="drive_empty">Nhập API key + link Drive rồi bấm Mở</string>
+    <string name="drive_folder_empty">Thư mục trống (không có audio/thư mục con)</string>
+    <string name="drive_api_key_required">Vui lòng nhập Google API Key</string>
+    <string name="drive_link_required">Vui lòng dán link Drive</string>
+    <string name="drive_link_invalid">Link Drive không hợp lệ</string>
+    <string name="drive_load_failed">Không tải được danh sách Drive</string>
+    <string name="drive_not_audio">Đây không phải file audio</string>
+    <string name="drive_type_folder">Thư mục</string>
+    <string name="drive_type_audio">Audio</string>
+    <string name="drive_root">Drive</string>
+    <string name="drive_recent_title">Link gần đây</string>
+    <string name="drive_recent_remove">Xóa khỏi gần đây</string>
 
 </resources>

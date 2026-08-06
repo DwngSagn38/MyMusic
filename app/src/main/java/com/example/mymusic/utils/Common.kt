@@ -24,6 +24,7 @@ import java.util.Random
 
 object Common {
 
+    var APIKey = "AIzaSyBVIG6pdBFjupTR0tcVjSfzaz2clo3-Wa8"
     var idReWard = ""
     var keySolar = ""
     var positionVideo = 0

@@ -20,7 +20,7 @@ object LyricUtils {
 
     private const val TAG = "LyricUtils"
     const val NOT_FOUND_MESSAGE =
-        "Không tìm thấy lời bài hát.\n\nBạn có thể thêm file .lrc hoặc .txt cùng tên với bài hát để hiển thị lyric."
+        "Không tìm thấy lời bài hát.\n\nBạn có thể thêm file .lrc hoặc .txt cùng tên với bài hát (cùng thư mục local hoặc cùng folder Drive) để hiển thị lyric."
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -48,10 +48,11 @@ object LyricUtils {
     /**
      * Load lyrics with this priority:
      * 1. Local synced .lrc
-     * 2. Online LRCLIB (synced → plain)
-     * 3. Local plain .txt
-     * 4. Online plain (lyrics.ovh)
-     * 5. Empty
+     * 2. Google Drive companion .lrc/.txt (same folder, same base name)
+     * 3. Online LRCLIB (synced → plain)
+     * 4. Local plain .txt
+     * 5. Online plain (lyrics.ovh)
+     * 6. Empty
      */
     fun loadLyricContent(
         music: MusicItem,
@@ -75,6 +76,22 @@ object LyricUtils {
                     rawText = cleaned,
                     isSynced = false,
                     source = "local"
+                )
+            }
+
+            loadFromDriveCompanion(music, context)?.let { raw ->
+                val cleaned = sanitizeLyricText(raw) ?: return@let
+                val parsed = LrcParser.parse(cleaned)
+                if (parsed is LyricContent.Synced) {
+                    saveLyrics(context, music, cleaned, LyricFormat.LRC)
+                    return LoadedLyrics(parsed, cleaned, true, "drive")
+                }
+                saveLyrics(context, music, cleaned, LyricFormat.TXT)
+                return LoadedLyrics(
+                    content = if (parsed is LyricContent.Plain) parsed else LyricContent.Plain(cleaned),
+                    rawText = cleaned,
+                    isSynced = false,
+                    source = "drive"
                 )
             }
         }
@@ -291,6 +308,30 @@ object LyricUtils {
             }
         }
         return null
+    }
+
+    private fun loadFromDriveCompanion(music: MusicItem, context: Context): String? {
+        val apiKey = GoogleDriveUtils.getApiKey(context)
+        if (apiKey.isBlank()) return null
+
+        var lyricId = music.lyricDriveId
+        if (lyricId.isNullOrBlank()) {
+            val audioId = GoogleDriveUtils.extractDriveFileId(music.uri?.toString() ?: music.path)
+                ?: return null
+            lyricId = GoogleDriveUtils.findCompanionLyricId(
+                context = context,
+                audioFileId = audioId,
+                audioBaseName = music.title,
+                apiKey = apiKey
+            )
+        }
+        if (lyricId.isNullOrBlank()) return null
+
+        return GoogleDriveUtils.downloadFileText(context, lyricId, apiKey)
+            .onFailure { Log.w(TAG, "Drive lyric download failed", it) }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
     }
 
     private fun resolveRelativePath(audioFile: File): String {

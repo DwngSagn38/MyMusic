@@ -14,7 +14,9 @@ data class MusicItem(
     val isDownloaded: Boolean = false,
     val albumId: Long = 0L,
     val dateAdded: Long = 0L,
-    val size: Long = 0L
+    val size: Long = 0L,
+    /** Drive file id of companion .lrc/.txt (same folder, same base name). */
+    val lyricDriveId: String? = null
 ) : Parcelable {
 
     constructor(parcel: Parcel) : this(
@@ -27,7 +29,8 @@ data class MusicItem(
         isDownloaded = parcel.readByte() != 0.toByte(),
         albumId = parcel.readLong(),
         dateAdded = parcel.readLong(),
-        size = parcel.readLong()
+        size = parcel.readLong(),
+        lyricDriveId = parcel.readString()
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
@@ -41,6 +44,7 @@ data class MusicItem(
         parcel.writeLong(albumId)
         parcel.writeLong(dateAdded)
         parcel.writeLong(size)
+        parcel.writeString(lyricDriveId)
     }
 
     override fun describeContents(): Int = 0
