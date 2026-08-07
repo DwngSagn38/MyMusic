@@ -100,5 +100,15 @@
     <string name="drive_root">Drive</string>
     <string name="drive_recent_title">Link gần đây</string>
     <string name="drive_recent_remove">Xóa khỏi gần đây</string>
+    <string name="audius_tab">Audius</string>
+    <string name="audius_hint">Tìm và nghe full bài trên Audius (catalog mở, stream online).</string>
+    <string name="audius_search_hint">Tên bài hát hoặc ca sĩ</string>
+    <string name="audius_search">Tìm</string>
+    <string name="audius_trending">Đang thịnh hành</string>
+    <string name="audius_results_for">Kết quả: %1$s</string>
+    <string name="audius_empty">Kéo để tải trending, hoặc tìm theo tên bài / ca sĩ</string>
+    <string name="audius_no_results">Không có kết quả. Thử từ khóa khác.</string>
+    <string name="audius_query_required">Nhập tên bài hát hoặc ca sĩ</string>
+    <string name="audius_load_failed">Không tải được danh sách Audius</string>
 
 </resources>

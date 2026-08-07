@@ -173,6 +173,7 @@ object MusicUtils {
 
     fun loadThumbnail(context: Context, music: MusicItem, sizePx: Int = 128): android.graphics.Bitmap? {
         loadAlbumArtFromMediaStore(context, music.albumId, sizePx)?.let { return it }
+        AudiusUtils.loadArtworkBitmap(music, sizePx)?.let { return it }
         return loadEmbeddedArt(context, music, sizePx)
     }
 

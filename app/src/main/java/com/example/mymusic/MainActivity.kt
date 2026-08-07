@@ -9,6 +9,7 @@ import androidx.viewpager2.widget.ViewPager2
 import android.content.Intent
 import android.util.Log
 import androidx.media3.common.Player
+import com.example.mymusic.fragment.AudiusSearchFragment
 import com.example.mymusic.fragment.DriveBrowserFragment
 import com.example.mymusic.fragment.LocalMusicFragment
 import com.example.mymusic.fragment.VideoConvertFragment
@@ -64,8 +65,9 @@ class MainActivity : AppCompatActivity() {
             tab.text = when (position) {
                 0 -> getString(R.string.local_music)
                 1 -> getString(R.string.youtube_download)
-                2 -> getString(R.string.drive_tab)
-                3 -> getString(R.string.convert_video)
+                2 -> getString(R.string.audius_tab)
+                3 -> getString(R.string.drive_tab)
+                4 -> getString(R.string.convert_video)
                 else -> ""
             }
         }.attach()
@@ -102,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             localFragment?.refreshMusicList()
         }
 
-        val convertFragment = adapter.getFragment(3) as? VideoConvertFragment
+        val convertFragment = adapter.getFragment(4) as? VideoConvertFragment
         convertFragment?.setOnMusicSelectedListener { music ->
             playMusic(music)
         }
@@ -329,14 +331,15 @@ class MainActivity : AppCompatActivity() {
 
         private val fragments = mutableMapOf<Int, Fragment>()
 
-        override fun getItemCount(): Int = 4
+        override fun getItemCount(): Int = 5
 
         override fun createFragment(position: Int): Fragment {
             val fragment = when (position) {
                 0 -> LocalMusicFragment()
                 1 -> YouTubeDownloadFragment()
-                2 -> DriveBrowserFragment()
-                3 -> VideoConvertFragment()
+                2 -> AudiusSearchFragment()
+                3 -> DriveBrowserFragment()
+                4 -> VideoConvertFragment()
                 else -> LocalMusicFragment()
             }
             fragments[position] = fragment
