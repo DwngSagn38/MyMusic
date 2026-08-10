@@ -4,41 +4,29 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
-import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.example.mymusic.MusicDetailActivity
 import com.example.mymusic.R
 import com.example.mymusic.adapter.MusicAdapter
+import com.example.mymusic.base.BaseFragment
+import com.example.mymusic.databinding.FragmentVideoConvertBinding
 import com.example.mymusic.model.MusicItem
 import com.example.mymusic.utils.Common.showToast
 import com.example.mymusic.utils.MusicUtils
 import com.example.mymusic.utils.VideoToAudioConverter
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class VideoConvertFragment : Fragment() {
+class VideoConvertFragment : BaseFragment<FragmentVideoConvertBinding>() {
 
-    private lateinit var btnPickVideo: MaterialButton
-    private lateinit var btnConvert: MaterialButton
-    private lateinit var tvSelectedVideo: TextView
-    private lateinit var tvProgress: TextView
-    private lateinit var tvStatus: TextView
-    private lateinit var tvEmpty: TextView
-    private lateinit var progressConvert: LinearProgressIndicator
-    private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: MusicAdapter
 
     private val convertedList = mutableListOf<MusicItem>()
@@ -79,9 +67,9 @@ class VideoConvertFragment : Fragment() {
             }
             selectedVideoUri = uri
             val name = VideoToAudioConverter.getDisplayName(requireContext(), uri)
-            tvSelectedVideo.text = getString(R.string.selected_video, name)
-            btnConvert.isEnabled = !isConverting
-            tvStatus.text = ""
+            binding.tvSelectedVideo.text = getString(R.string.selected_video, name)
+            binding.btnConvert.isEnabled = !isConverting
+            binding.tvStatus.text = ""
         }
     }
 
@@ -95,46 +83,29 @@ class VideoConvertFragment : Fragment() {
         }
     }
 
-    override fun onCreateView(
+    override fun setViewBinding(
         inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_video_convert, container, false)
-    }
+        container: ViewGroup?
+    ): FragmentVideoConvertBinding =
+        FragmentVideoConvertBinding.inflate(inflater, container, false)
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        initViews(view)
-        setupRecyclerView()
-        setupActions()
-        updateEmptyState()
-    }
-
-    private fun initViews(view: View) {
-        btnPickVideo = view.findViewById(R.id.btnPickVideo)
-        btnConvert = view.findViewById(R.id.btnConvert)
-        tvSelectedVideo = view.findViewById(R.id.tvSelectedVideo)
-        tvProgress = view.findViewById(R.id.tvProgress)
-        tvStatus = view.findViewById(R.id.tvStatus)
-        tvEmpty = view.findViewById(R.id.tvEmpty)
-        progressConvert = view.findViewById(R.id.progressConvert)
-        recyclerView = view.findViewById(R.id.recyclerView)
-    }
-
-    private fun setupRecyclerView() {
+    override fun initView() {
         adapter = MusicAdapter(
             musicList = convertedList,
             onItemClick = { music -> openDetail(music, autoPlay = true) },
             onMoreClick = { music, anchor -> showItemMenu(music, anchor) }
         )
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        recyclerView.adapter = adapter
+        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        binding.recyclerView.adapter = adapter
     }
 
-    private fun setupActions() {
-        btnPickVideo.setOnClickListener { ensurePermissionAndPick() }
-        btnConvert.setOnClickListener { startConvert() }
+    override fun viewListener() {
+        binding.btnPickVideo.setOnClickListener { ensurePermissionAndPick() }
+        binding.btnConvert.setOnClickListener { startConvert() }
+    }
+
+    override fun dataObservable() {
+        updateEmptyState()
     }
 
     private fun ensurePermissionAndPick() {
@@ -164,32 +135,32 @@ class VideoConvertFragment : Fragment() {
         if (isConverting) return
 
         isConverting = true
-        btnConvert.isEnabled = false
-        btnPickVideo.isEnabled = false
-        progressConvert.visibility = View.VISIBLE
-        progressConvert.progress = 0
-        tvProgress.visibility = View.VISIBLE
-        tvProgress.text = "0%"
-        tvStatus.text = getString(R.string.converting)
+        binding.btnConvert.isEnabled = false
+        binding.btnPickVideo.isEnabled = false
+        binding.progressConvert.visibility = View.VISIBLE
+        binding.progressConvert.progress = 0
+        binding.tvProgress.visibility = View.VISIBLE
+        binding.tvProgress.text = "0%"
+        binding.tvStatus.text = getString(R.string.converting)
 
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 VideoToAudioConverter.convert(requireContext(), uri) { progress ->
                     lifecycleScope.launch(Dispatchers.Main) {
-                        progressConvert.setProgressCompat(progress, true)
-                        tvProgress.text = "$progress%"
+                        binding.progressConvert.setProgressCompat(progress, true)
+                        binding.tvProgress.text = "$progress%"
                     }
                 }
             }
 
             isConverting = false
-            btnPickVideo.isEnabled = true
-            btnConvert.isEnabled = selectedVideoUri != null
-            progressConvert.visibility = View.GONE
-            tvProgress.visibility = View.GONE
+            binding.btnPickVideo.isEnabled = true
+            binding.btnConvert.isEnabled = selectedVideoUri != null
+            binding.progressConvert.visibility = View.GONE
+            binding.tvProgress.visibility = View.GONE
 
             if (result.success && result.filePath != null) {
-                tvStatus.text = result.message
+                binding.tvStatus.text = result.message
                 requireContext().showToast(result.message)
 
                 val item = MusicItem(
@@ -203,11 +174,11 @@ class VideoConvertFragment : Fragment() {
                 )
                 convertedList.add(0, item)
                 adapter.notifyItemInserted(0)
-                recyclerView.scrollToPosition(0)
+                binding.recyclerView.scrollToPosition(0)
                 updateEmptyState()
                 onConvertComplete?.invoke()
             } else {
-                tvStatus.text = result.message
+                binding.tvStatus.text = result.message
                 requireContext().showToast(result.message)
             }
         }
@@ -266,11 +237,11 @@ class VideoConvertFragment : Fragment() {
 
     private fun updateEmptyState() {
         if (convertedList.isEmpty()) {
-            tvEmpty.visibility = View.VISIBLE
-            recyclerView.visibility = View.GONE
+            binding.tvEmpty.visibility = View.VISIBLE
+            binding.recyclerView.visibility = View.GONE
         } else {
-            tvEmpty.visibility = View.GONE
-            recyclerView.visibility = View.VISIBLE
+            binding.tvEmpty.visibility = View.GONE
+            binding.recyclerView.visibility = View.VISIBLE
         }
     }
 

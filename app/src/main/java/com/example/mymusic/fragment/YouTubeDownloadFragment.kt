@@ -3,7 +3,6 @@ package com.example.mymusic.fragment
 import android.app.AlertDialog
 import android.content.ContentValues.TAG
 import android.os.Build
-import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -12,31 +11,23 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.example.mymusic.MusicDetailActivity
 import com.example.mymusic.R
 import com.example.mymusic.adapter.MusicAdapter
+import com.example.mymusic.base.BaseFragment
+import com.example.mymusic.databinding.FragmentYoutubeDownloadBinding
 import com.example.mymusic.model.MusicItem
 import com.example.mymusic.utils.Common.showToast
 import com.example.mymusic.utils.MusicUtils
 import com.example.mymusic.utils.YouTubeDownloader
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class YouTubeDownloadFragment : Fragment() {
+class YouTubeDownloadFragment : BaseFragment<FragmentYoutubeDownloadBinding>() {
 
-    private lateinit var etServerIp: TextInputEditText
-    private lateinit var etYouTubeUrl: TextInputEditText
-    private lateinit var btnDownload: MaterialButton
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var tvEmpty: TextView
-    private lateinit var progressBar: ProgressBar
     private lateinit var adapter: MusicAdapter
     private val downloadedMusicList = mutableListOf<MusicItem>()
     private var onMusicSelected: ((MusicItem) -> Unit)? = null
@@ -60,39 +51,54 @@ class YouTubeDownloadFragment : Fragment() {
         }
     }
 
-    override fun onCreateView(
+    override fun setViewBinding(
         inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_youtube_download, container, false)
-    }
+        container: ViewGroup?
+    ): FragmentYoutubeDownloadBinding =
+        FragmentYoutubeDownloadBinding.inflate(inflater, container, false)
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        initViews(view)
-        setupRecyclerView()
-        setupDownloadButton()
-        loadDownloadedMusic()
-    }
-
-    private fun initViews(view: View) {
-        etServerIp = view.findViewById(R.id.etServerIp)
-        etYouTubeUrl = view.findViewById(R.id.etYouTubeUrl)
-        btnDownload = view.findViewById(R.id.btnDownload)
-        recyclerView = view.findViewById(R.id.recyclerView)
-        tvEmpty = view.findViewById(R.id.tvEmpty)
-        progressBar = view.findViewById(R.id.progressBar)
-    }
-
-    private fun setupRecyclerView() {
+    override fun initView() {
         adapter = MusicAdapter(
             musicList = downloadedMusicList,
             onItemClick = { music -> openDetail(music, autoPlay = true) },
             onMoreClick = { music, view -> showItemMenu(music, view) }
         )
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        recyclerView.adapter = adapter
+        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        binding.recyclerView.adapter = adapter
+    }
+
+    override fun viewListener() {
+        binding.btnDownload.setOnClickListener {
+            val url = binding.etYouTubeUrl.text?.toString()?.trim()
+            if (url.isNullOrEmpty()) {
+                requireContext().showToast("Vui lòng nhập link YouTube")
+                return@setOnClickListener
+            }
+
+            if (url.contains("/mp3?url=")) {
+                requireContext().showToast("Vui lòng dán link YouTube, không phải link API")
+                return@setOnClickListener
+            }
+
+            if (!isValidYouTubeUrl(url)) {
+                requireContext().showToast("Link YouTube không hợp lệ")
+                return@setOnClickListener
+            }
+
+            // Optional legacy server IP (field hidden by default)
+            val ip = binding.etServerIp.text?.toString()?.trim()
+            if (!ip.isNullOrEmpty()) {
+                YouTubeDownloader.setServerIp(requireContext(), ip)
+            }
+
+            val cleanUrl = normalizeYouTubeUrl(url)
+            downloadMusic(cleanUrl)
+            Log.d(TAG, "Download YouTube: $cleanUrl")
+        }
+    }
+
+    override fun dataObservable() {
+        loadDownloadedMusic()
     }
 
     private fun openDetail(music: MusicItem, autoPlay: Boolean = false) {
@@ -149,36 +155,6 @@ class YouTubeDownloadFragment : Fragment() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-    }
-
-    private fun setupDownloadButton() {
-        btnDownload.setOnClickListener {
-            val url = etYouTubeUrl.text?.toString()?.trim()
-            if (url.isNullOrEmpty()) {
-                requireContext().showToast("Vui lòng nhập link YouTube")
-                return@setOnClickListener
-            }
-
-            if (url.contains("/mp3?url=")) {
-                requireContext().showToast("Vui lòng dán link YouTube, không phải link API")
-                return@setOnClickListener
-            }
-
-            if (!isValidYouTubeUrl(url)) {
-                requireContext().showToast("Link YouTube không hợp lệ")
-                return@setOnClickListener
-            }
-
-            // Optional legacy server IP (field hidden by default)
-            val ip = etServerIp.text?.toString()?.trim()
-            if (!ip.isNullOrEmpty()) {
-                YouTubeDownloader.setServerIp(requireContext(), ip)
-            }
-
-            val cleanUrl = normalizeYouTubeUrl(url)
-            downloadMusic(cleanUrl)
-            Log.d(TAG, "Download YouTube: $cleanUrl")
-        }
     }
 
     private fun isValidYouTubeUrl(url: String): Boolean {
@@ -250,7 +226,7 @@ class YouTubeDownloadFragment : Fragment() {
                     downloadedMusicList.add(0, musicItem)
                     adapter.notifyItemInserted(0)
                     updateEmptyState()
-                    etYouTubeUrl.text?.clear()
+                    binding.etYouTubeUrl.text?.clear()
                     onDownloadComplete?.invoke()
                 } else {
                     requireContext().showToast(getString(R.string.youtube_download_failed))
@@ -269,11 +245,11 @@ class YouTubeDownloadFragment : Fragment() {
 
     private fun updateEmptyState() {
         if (downloadedMusicList.isEmpty()) {
-            tvEmpty.visibility = View.VISIBLE
-            recyclerView.visibility = View.GONE
+            binding.tvEmpty.visibility = View.VISIBLE
+            binding.recyclerView.visibility = View.GONE
         } else {
-            tvEmpty.visibility = View.GONE
-            recyclerView.visibility = View.VISIBLE
+            binding.tvEmpty.visibility = View.GONE
+            binding.recyclerView.visibility = View.VISIBLE
         }
     }
 

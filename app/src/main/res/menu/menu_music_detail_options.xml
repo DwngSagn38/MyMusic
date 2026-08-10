@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/action_edit_lyric"
+        android:title="@string/option_edit" />
+    <item
+        android:id="@+id/action_sleep_timer"
+        android:title="@string/option_sleep_timer" />
+    <item
+        android:id="@+id/action_set_ringtone"
+        android:title="@string/option_set_ringtone" />
+    <item
+        android:id="@+id/action_set_alarm"
+        android:title="@string/option_set_alarm" />
+    <item
+        android:id="@+id/action_download"
+        android:title="@string/option_download" />
+    <item
+        android:id="@+id/action_delete"
+        android:title="@string/option_delete" />
+    <item
+        android:id="@+id/action_detail"
+        android:title="@string/option_detail" />
+</menu>

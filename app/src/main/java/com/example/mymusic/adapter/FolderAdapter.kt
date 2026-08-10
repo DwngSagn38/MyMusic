@@ -1,47 +1,43 @@
 package com.example.mymusic.adapter
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.mymusic.R
+import com.example.mymusic.base.BaseAdapter
+import com.example.mymusic.databinding.ItemFolderBinding
 import com.example.mymusic.utils.MusicUtils
 
 class FolderAdapter(
-    private val folders: MutableList<MusicUtils.MusicFolder> = mutableListOf(),
     private val onFolderClick: (MusicUtils.MusicFolder) -> Unit
-) : RecyclerView.Adapter<FolderAdapter.FolderVH>() {
+) : BaseAdapter<ItemFolderBinding, MusicUtils.MusicFolder>() {
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FolderVH {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_folder, parent, false)
-        return FolderVH(view)
-    }
+    override fun createBinding(
+        inflater: LayoutInflater,
+        parent: ViewGroup,
+        viewType: Int
+    ): ItemFolderBinding = ItemFolderBinding.inflate(inflater, parent, false)
 
-    override fun onBindViewHolder(holder: FolderVH, position: Int) {
-        holder.bind(folders[position])
-    }
-
-    override fun getItemCount(): Int = folders.size
+    override fun creatVH(binding: ItemFolderBinding): RecyclerView.ViewHolder = FolderVH(binding)
 
     fun updateList(newList: List<MusicUtils.MusicFolder>) {
-        folders.clear()
-        folders.addAll(newList)
-        notifyDataSetChanged()
+        addList(newList.toMutableList())
     }
 
-    inner class FolderVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val tvFolderName: TextView = itemView.findViewById(R.id.tvFolderName)
-        private val tvFolderCount: TextView = itemView.findViewById(R.id.tvFolderCount)
+    inner class FolderVH(
+        binding: ItemFolderBinding
+    ) : BaseVH<MusicUtils.MusicFolder>(binding) {
+        override fun onItemClickListener(data: MusicUtils.MusicFolder) {
+            onFolderClick(data)
+        }
 
-        fun bind(folder: MusicUtils.MusicFolder) {
-            tvFolderName.text = folder.name
-            tvFolderCount.text = itemView.context.getString(
+        override fun bind(data: MusicUtils.MusicFolder) {
+            super.bind(data)
+            binding.tvFolderName.text = data.name
+            binding.tvFolderCount.text = binding.root.context.getString(
                 R.string.folder_song_count,
-                folder.songCount
+                data.songCount
             )
-            itemView.setOnClickListener { onFolderClick(folder) }
         }
     }
 }

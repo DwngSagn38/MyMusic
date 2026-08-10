@@ -4,62 +4,34 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.PopupMenu
-import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.mymusic.MusicDetailActivity
 import com.example.mymusic.R
 import com.example.mymusic.adapter.FolderAdapter
 import com.example.mymusic.adapter.MusicAdapter
+import com.example.mymusic.base.BaseFragment
+import com.example.mymusic.databinding.FragmentLocalMusicBinding
 import com.example.mymusic.model.MusicItem
 import com.example.mymusic.utils.Common
 import com.example.mymusic.utils.Common.showToast
 import com.example.mymusic.utils.MusicUtils
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class LocalMusicFragment : Fragment() {
+class LocalMusicFragment : BaseFragment<FragmentLocalMusicBinding>() {
 
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var rvFolders: RecyclerView
-    private lateinit var folderSection: View
-    private lateinit var folderHeader: View
-    private lateinit var tvCurrentFolder: TextView
-    private lateinit var btnFolderBack: ImageButton
-    private lateinit var swipeRefresh: SwipeRefreshLayout
-    private lateinit var tvEmpty: TextView
-    private lateinit var progressBar: ProgressBar
-    private lateinit var chipGroupSort: ChipGroup
-    private lateinit var chipSortName: Chip
-    private lateinit var chipSortDate: Chip
-    private lateinit var chipSortSize: Chip
-    private lateinit var selectionBar: LinearLayout
-    private lateinit var tvSelectionCount: TextView
-    private lateinit var btnSelectionClose: ImageButton
-    private lateinit var btnSelectAll: MaterialButton
-    private lateinit var btnCreateFolder: MaterialButton
-    private lateinit var btnDeleteSelected: MaterialButton
     private lateinit var adapter: MusicAdapter
     private lateinit var folderAdapter: FolderAdapter
 
@@ -69,6 +41,7 @@ class LocalMusicFragment : Fragment() {
     private var currentSort: MusicUtils.MusicSort = MusicUtils.MusicSort.NAME
     private var sortAscending: Boolean = true
     private var isLoadingMusic = false
+    private var pendingRefresh = false
     private var pendingDeleteItems: List<MusicItem> = emptyList()
 
     private var onMusicSelected: ((MusicItem) -> Unit)? = null
@@ -125,48 +98,15 @@ class LocalMusicFragment : Fragment() {
         }
     }
 
-    override fun onCreateView(
+    override fun setViewBinding(
         inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        return inflater.inflate(R.layout.fragment_local_music, container, false)
-    }
+        container: ViewGroup?
+    ): FragmentLocalMusicBinding =
+        FragmentLocalMusicBinding.inflate(inflater, container, false)
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    override fun initView() {
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
-        initViews(view)
-        setupRecyclerView()
-        setupSortChips()
-        setupSwipeRefresh()
-        setupSelectionBar()
-        loadMusic(showCenterLoading = true)
-    }
 
-    private fun initViews(view: View) {
-        recyclerView = view.findViewById(R.id.recyclerView)
-        rvFolders = view.findViewById(R.id.rvFolders)
-        folderSection = view.findViewById(R.id.folderSection)
-        folderHeader = view.findViewById(R.id.folderHeader)
-        tvCurrentFolder = view.findViewById(R.id.tvCurrentFolder)
-        btnFolderBack = view.findViewById(R.id.btnFolderBack)
-        swipeRefresh = view.findViewById(R.id.swipeRefresh)
-        tvEmpty = view.findViewById(R.id.tvEmpty)
-        progressBar = view.findViewById(R.id.progressBar)
-        chipGroupSort = view.findViewById(R.id.chipGroupSort)
-        chipSortName = view.findViewById(R.id.chipSortName)
-        chipSortDate = view.findViewById(R.id.chipSortDate)
-        chipSortSize = view.findViewById(R.id.chipSortSize)
-        selectionBar = view.findViewById(R.id.selectionBar)
-        tvSelectionCount = view.findViewById(R.id.tvSelectionCount)
-        btnSelectionClose = view.findViewById(R.id.btnSelectionClose)
-        btnSelectAll = view.findViewById(R.id.btnSelectAll)
-        btnCreateFolder = view.findViewById(R.id.btnCreateFolder)
-        btnDeleteSelected = view.findViewById(R.id.btnDeleteSelected)
-    }
-
-    private fun setupRecyclerView() {
         adapter = MusicAdapter(
             musicList = mutableListOf(),
             onItemClick = { music -> openDetail(music, autoPlay = true) },
@@ -179,18 +119,68 @@ class LocalMusicFragment : Fragment() {
                 updateSelectionUi(count)
             }
         )
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        recyclerView.adapter = adapter
+        binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        binding.recyclerView.adapter = adapter
 
         folderAdapter = FolderAdapter { folder ->
             if (adapter.isSelectionMode()) return@FolderAdapter
             openFolder(folder)
         }
-        rvFolders.layoutManager =
+        binding.rvFolders.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
-        rvFolders.adapter = folderAdapter
+        binding.rvFolders.adapter = folderAdapter
 
-        btnFolderBack.setOnClickListener { openRootLibrary() }
+        binding.swipeRefresh.setColorSchemeResources(R.color.primary, R.color.main)
+        binding.chipSortName.isChecked = currentSort == MusicUtils.MusicSort.NAME
+        binding.chipSortDate.isChecked = currentSort == MusicUtils.MusicSort.DATE
+        binding.chipSortSize.isChecked = currentSort == MusicUtils.MusicSort.SIZE
+    }
+
+    override fun viewListener() {
+        binding.btnFolderBack.setOnClickListener { openRootLibrary() }
+
+        binding.btnSelectionClose.setOnClickListener {
+            adapter.exitSelectionMode()
+            updateSelectionUi(0)
+        }
+        binding.btnSelectAll.setOnClickListener {
+            adapter.toggleSelectAll()
+        }
+        binding.btnCreateFolder.setOnClickListener {
+            showCreateFolderDialog()
+        }
+        binding.btnDeleteSelected.setOnClickListener {
+            confirmDeleteSelected()
+        }
+
+        binding.swipeRefresh.setOnRefreshListener {
+            loadMusic(showCenterLoading = false)
+        }
+
+        fun selectSort(sort: MusicUtils.MusicSort) {
+            if (currentSort == sort) {
+                sortAscending = !sortAscending
+            } else {
+                currentSort = sort
+                sortAscending = when (sort) {
+                    MusicUtils.MusicSort.NAME -> true
+                    MusicUtils.MusicSort.DATE,
+                    MusicUtils.MusicSort.SIZE -> false
+                }
+            }
+            binding.chipSortName.isChecked = currentSort == MusicUtils.MusicSort.NAME
+            binding.chipSortDate.isChecked = currentSort == MusicUtils.MusicSort.DATE
+            binding.chipSortSize.isChecked = currentSort == MusicUtils.MusicSort.SIZE
+            applySortAndShow()
+        }
+
+        binding.chipSortName.setOnClickListener { selectSort(MusicUtils.MusicSort.NAME) }
+        binding.chipSortDate.setOnClickListener { selectSort(MusicUtils.MusicSort.DATE) }
+        binding.chipSortSize.setOnClickListener { selectSort(MusicUtils.MusicSort.SIZE) }
+    }
+
+    override fun dataObservable() {
+        loadMusic(showCenterLoading = true)
     }
 
     private fun openFolder(folder: MusicUtils.MusicFolder) {
@@ -209,65 +199,19 @@ class LocalMusicFragment : Fragment() {
         applySortAndShow()
     }
 
-    private fun setupSelectionBar() {
-        btnSelectionClose.setOnClickListener {
-            adapter.exitSelectionMode()
-            updateSelectionUi(0)
-        }
-        btnSelectAll.setOnClickListener {
-            adapter.toggleSelectAll()
-        }
-        btnCreateFolder.setOnClickListener {
-            showCreateFolderDialog()
-        }
-        btnDeleteSelected.setOnClickListener {
-            confirmDeleteSelected()
-        }
-    }
-
     private fun updateSelectionUi(count: Int) {
         val inSelection = adapter.isSelectionMode()
-        selectionBar.visibility = if (inSelection) View.VISIBLE else View.GONE
+        binding.selectionBar.visibility = if (inSelection) View.VISIBLE else View.GONE
         backCallback.isEnabled = inSelection || currentFolder != null
-        swipeRefresh.isEnabled = !inSelection
-        tvSelectionCount.text = getString(R.string.selection_count, count)
-        btnDeleteSelected.isEnabled = count > 0
-        btnCreateFolder.isEnabled = count > 0
-        btnSelectAll.text = if (count == adapter.itemCount && count > 0) {
+        binding.swipeRefresh.isEnabled = !inSelection
+        binding.tvSelectionCount.text = getString(R.string.selection_count, count)
+        binding.btnDeleteSelected.isEnabled = count > 0
+        binding.btnCreateFolder.isEnabled = count > 0
+        binding.btnSelectAll.text = if (count == adapter.itemCount && count > 0) {
             getString(R.string.selection_cancel)
         } else {
             getString(R.string.select_all)
         }
-    }
-
-    private fun setupSwipeRefresh() {
-        swipeRefresh.setColorSchemeResources(R.color.primary, R.color.main)
-        swipeRefresh.setOnRefreshListener {
-            loadMusic(showCenterLoading = false)
-        }
-    }
-
-    private fun setupSortChips() {
-        fun selectSort(sort: MusicUtils.MusicSort) {
-            if (currentSort == sort) {
-                sortAscending = !sortAscending
-            } else {
-                currentSort = sort
-                sortAscending = when (sort) {
-                    MusicUtils.MusicSort.NAME -> true
-                    MusicUtils.MusicSort.DATE,
-                    MusicUtils.MusicSort.SIZE -> false
-                }
-            }
-            chipSortName.isChecked = currentSort == MusicUtils.MusicSort.NAME
-            chipSortDate.isChecked = currentSort == MusicUtils.MusicSort.DATE
-            chipSortSize.isChecked = currentSort == MusicUtils.MusicSort.SIZE
-            applySortAndShow()
-        }
-
-        chipSortName.setOnClickListener { selectSort(MusicUtils.MusicSort.NAME) }
-        chipSortDate.setOnClickListener { selectSort(MusicUtils.MusicSort.DATE) }
-        chipSortSize.setOnClickListener { selectSort(MusicUtils.MusicSort.SIZE) }
     }
 
     private fun openDetail(music: MusicItem, autoPlay: Boolean = false) {
@@ -357,11 +301,11 @@ class LocalMusicFragment : Fragment() {
 
     private fun deleteSelected(selected: List<MusicItem>) {
         lifecycleScope.launch {
-            progressBar.visibility = View.VISIBLE
+            binding.progressBar.visibility = View.VISIBLE
             val batch = withContext(Dispatchers.IO) {
                 MusicUtils.deleteMusicBatch(requireContext(), selected)
             }
-            progressBar.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
 
             if (batch.deleted.isNotEmpty()) {
                 allMusic = allMusic.filterNot { item ->
@@ -428,11 +372,11 @@ class LocalMusicFragment : Fragment() {
 
     private fun moveSelectedToFolder(selected: List<MusicItem>, folderName: String) {
         lifecycleScope.launch {
-            progressBar.visibility = View.VISIBLE
+            binding.progressBar.visibility = View.VISIBLE
             val result = withContext(Dispatchers.IO) {
                 MusicUtils.moveMusicToFolder(requireContext(), selected, folderName)
             }
-            progressBar.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
 
             adapter.exitSelectionMode()
             updateSelectionUi(0)
@@ -454,36 +398,52 @@ class LocalMusicFragment : Fragment() {
         val noSongs = adapter.itemCount == 0
         val noFoldersVisible = currentFolder == null && folders.isEmpty()
         if (noSongs && (currentFolder != null || noFoldersVisible)) {
-            tvEmpty.visibility = View.VISIBLE
-            recyclerView.visibility = View.GONE
+            binding.tvEmpty.visibility = View.VISIBLE
+            binding.recyclerView.visibility = View.GONE
         } else {
-            tvEmpty.visibility = View.GONE
-            recyclerView.visibility = if (noSongs) View.GONE else View.VISIBLE
+            binding.tvEmpty.visibility = View.GONE
+            binding.recyclerView.visibility = if (noSongs) View.GONE else View.VISIBLE
         }
     }
 
     private fun loadMusic(showCenterLoading: Boolean = true, showSyncToast: Boolean = true) {
-        if (!checkPermissions()) {
+        if (!isAdded) {
+            pendingRefresh = true
+            return
+        }
+        val ctx = context ?: run {
+            pendingRefresh = true
+            return
+        }
+        if (!checkPermissions(ctx)) {
             requestPermissions()
-            swipeRefresh.isRefreshing = false
+            if (::binding.isInitialized) {
+                binding.swipeRefresh.isRefreshing = false
+            }
             return
         }
         if (isLoadingMusic) return
         isLoadingMusic = true
+        pendingRefresh = false
 
-        if (showCenterLoading && !swipeRefresh.isRefreshing) {
-            progressBar.visibility = View.VISIBLE
-            tvEmpty.visibility = View.GONE
+        if (showCenterLoading && ::binding.isInitialized && !binding.swipeRefresh.isRefreshing) {
+            binding.progressBar.visibility = View.VISIBLE
+            binding.tvEmpty.visibility = View.GONE
         }
 
         lifecycleScope.launch {
             val previousCount = allMusic.size
             allMusic = withContext(Dispatchers.IO) {
-                MusicUtils.getAllMusicFromDevice(requireContext())
+                MusicUtils.getAllMusicFromDevice(ctx)
+            }
+            if (!isAdded || !::binding.isInitialized) {
+                isLoadingMusic = false
+                pendingRefresh = true
+                return@launch
             }
             applySortAndShow()
-            progressBar.visibility = View.GONE
-            swipeRefresh.isRefreshing = false
+            binding.progressBar.visibility = View.GONE
+            binding.swipeRefresh.isRefreshing = false
             isLoadingMusic = false
 
             if (!showCenterLoading && showSyncToast) {
@@ -492,13 +452,14 @@ class LocalMusicFragment : Fragment() {
                     added > 0 -> getString(R.string.music_sync_added, added)
                     else -> getString(R.string.music_sync_done)
                 }
-                requireContext().showToast(message)
+                ctx.showToast(message)
             }
         }
     }
 
     private fun applySortAndShow() {
-        folders = MusicUtils.getMusicFolders(requireContext(), allMusic)
+        val ctx = context ?: return
+        folders = MusicUtils.getMusicFolders(ctx, allMusic)
         folderAdapter.updateList(folders)
 
         val inFolder = currentFolder
@@ -515,10 +476,10 @@ class LocalMusicFragment : Fragment() {
         }
         val sorted = MusicUtils.sortMusic(source, currentSort, sortAscending)
 
-        folderSection.visibility =
+        binding.folderSection.visibility =
             if (currentFolder == null && folders.isNotEmpty()) View.VISIBLE else View.GONE
-        folderHeader.visibility = if (currentFolder != null) View.VISIBLE else View.GONE
-        tvCurrentFolder.text = currentFolder?.name.orEmpty()
+        binding.folderHeader.visibility = if (currentFolder != null) View.VISIBLE else View.GONE
+        binding.tvCurrentFolder.text = currentFolder?.name.orEmpty()
         backCallback.isEnabled = adapter.isSelectionMode() || currentFolder != null
 
         if (sorted.isEmpty()) {
@@ -534,15 +495,15 @@ class LocalMusicFragment : Fragment() {
         }
     }
 
-    private fun checkPermissions(): Boolean {
+    private fun checkPermissions(ctx: android.content.Context = requireContext()): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
-                requireContext(),
+                ctx,
                 Manifest.permission.READ_MEDIA_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
         } else {
             ContextCompat.checkSelfPermission(
-                requireContext(),
+                ctx,
                 Manifest.permission.READ_EXTERNAL_STORAGE
             ) == PackageManager.PERMISSION_GRANTED
         }
@@ -586,10 +547,19 @@ class LocalMusicFragment : Fragment() {
     }
 
     fun refreshMusicList() {
-        if (::swipeRefresh.isInitialized) {
-            swipeRefresh.isRefreshing = true
+        if (!isAdded || !::binding.isInitialized) {
+            pendingRefresh = true
+            return
         }
+        binding.swipeRefresh.isRefreshing = true
         loadMusic(showCenterLoading = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingRefresh) {
+            refreshMusicList()
+        }
     }
 
     fun getMusicList(): List<MusicItem> {

@@ -106,6 +106,7 @@ object MusicUtils {
         Regex("""(?i)(?:^|[/\\])Music[/\\]MyMusic[/\\]([^/\\]+)[/\\]""")
 
     fun getMusicFolders(context: Context, allMusic: List<MusicItem>): List<MusicFolder> {
+        MusicOptionUtils.ensureFavoriteFolder()
         val counts = linkedMapOf<String, Int>()
         val covers = mutableMapOf<String, Long>()
 
@@ -123,6 +124,7 @@ object MusicUtils {
                 counts[name] = 0
             }
         }
+        counts.putIfAbsent(MusicOptionUtils.FAVORITE_FOLDER, 0)
 
         return counts.map { (name, count) ->
             MusicFolder(
@@ -131,7 +133,11 @@ object MusicUtils {
                 songCount = count,
                 coverAlbumId = covers[name] ?: 0L
             )
-        }.sortedBy { it.name.lowercase() }
+        }.sortedWith(
+            compareByDescending<MusicFolder> {
+                it.name.equals(MusicOptionUtils.FAVORITE_FOLDER, ignoreCase = true)
+            }.thenBy { it.name.lowercase() }
+        )
     }
 
     fun songsInFolder(allMusic: List<MusicItem>, folderName: String): List<MusicItem> {
@@ -330,6 +336,12 @@ object MusicUtils {
         val folderPath: String
     )
 
+    data class CopyToFolderResult(
+        val copied: Int,
+        val failed: Int,
+        val folderPath: String
+    )
+
     /**
      * Move selected tracks into Music/MyMusic/{folderName}/.
      */
@@ -364,21 +376,85 @@ object MusicUtils {
         return MoveToFolderResult(moved, failed, relativePath)
     }
 
+    /** Copy tracks into Music/MyMusic/{folderName}/ without removing originals. */
+    fun copyMusicToFolder(
+        context: Context,
+        items: List<MusicItem>,
+        folderName: String
+    ): CopyToFolderResult {
+        val safeName = folderName.trim()
+            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+            .ifBlank { "Playlist" }
+        val relativePath = "${Environment.DIRECTORY_MUSIC}/MyMusic/$safeName"
+        runCatching {
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                "MyMusic/$safeName"
+            ).mkdirs()
+        }
+        var copied = 0
+        var failed = 0
+        items.forEach { music ->
+            val ok = try {
+                copySingleTrack(context, music, relativePath, safeName)
+            } catch (e: Exception) {
+                Log.e(TAG, "Copy failed: ${music.title}", e)
+                false
+            }
+            if (ok) copied++ else failed++
+        }
+        return CopyToFolderResult(copied, failed, relativePath)
+    }
+
     private fun moveSingleTrack(
         context: Context,
         music: MusicItem,
         relativePath: String,
         folderName: String
     ): Boolean {
+        return transferSingleTrack(
+            context = context,
+            music = music,
+            relativePath = relativePath,
+            folderName = folderName,
+            deleteOriginal = true
+        )
+    }
+
+    private fun copySingleTrack(
+        context: Context,
+        music: MusicItem,
+        relativePath: String,
+        folderName: String
+    ): Boolean {
+        return transferSingleTrack(
+            context = context,
+            music = music,
+            relativePath = relativePath,
+            folderName = folderName,
+            deleteOriginal = false
+        )
+    }
+
+    private fun transferSingleTrack(
+        context: Context,
+        music: MusicItem,
+        relativePath: String,
+        folderName: String,
+        deleteOriginal: Boolean
+    ): Boolean {
         val sourceFile = File(music.path)
-        val displayName = if (sourceFile.name.isNotBlank()) {
+        val displayName = if (sourceFile.name.isNotBlank() && !music.path.startsWith("http")) {
             sourceFile.name
         } else {
-            "${music.title}.mp3"
+            val ext = sourceFile.extension.takeIf { it.isNotBlank() && it.length <= 5 } ?: "mp3"
+            "${music.title}.$ext".replace(Regex("""[\\/:*?"<>|]"""), "_")
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return moveViaMediaStore(context, music, relativePath, displayName)
+            return transferViaMediaStore(
+                context, music, relativePath, displayName, deleteOriginal
+            )
         }
 
         val destDir = File(
@@ -397,8 +473,9 @@ object MusicUtils {
         }
         if (!copied) return false
 
-        // Remove original from MediaStore / disk when possible
-        runCatching { deleteMusic(context, music) }
+        if (deleteOriginal) {
+            runCatching { deleteMusic(context, music) }
+        }
         android.media.MediaScannerConnection.scanFile(
             context,
             arrayOf(destFile.absolutePath),
@@ -408,11 +485,12 @@ object MusicUtils {
         return true
     }
 
-    private fun moveViaMediaStore(
+    private fun transferViaMediaStore(
         context: Context,
         music: MusicItem,
         relativePath: String,
-        displayName: String
+        displayName: String,
+        deleteOriginal: Boolean
     ): Boolean {
         val resolver = context.contentResolver
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -452,11 +530,13 @@ object MusicUtils {
                 put(MediaStore.Audio.Media.IS_PENDING, 0)
             }
             resolver.update(newUri, done, null, null)
-            runCatching { deleteMusic(context, music) }
+            if (deleteOriginal) {
+                runCatching { deleteMusic(context, music) }
+            }
             true
         } catch (e: Exception) {
             runCatching { resolver.delete(newUri, null, null) }
-            Log.e(TAG, "MediaStore move failed", e)
+            Log.e(TAG, "MediaStore transfer failed", e)
             false
         }
     }

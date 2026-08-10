@@ -20,10 +20,12 @@ import android.widget.TextView
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
+import com.example.mymusic.base.BaseActivity
+import com.example.mymusic.databinding.ActivityMusicDetailBinding
 import com.example.mymusic.lyric.LyricContent
 import com.example.mymusic.lyric.LyricView
 import com.example.mymusic.model.MusicItem
@@ -31,6 +33,7 @@ import com.example.mymusic.service.MusicNotificationService
 import com.example.mymusic.service.MusicPlayerService
 import com.example.mymusic.utils.Common.showToast
 import com.example.mymusic.utils.LyricUtils
+import com.example.mymusic.utils.MusicOptionUtils
 import com.example.mymusic.utils.MusicUtils
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +46,7 @@ import kotlinx.coroutines.withContext
  * audio → ExoPlayer → currentPosition → LrcParser/LyricView
  * (auto scroll + highlight + fade/scale)
  */
-class MusicDetailActivity : AppCompatActivity() {
+class MusicDetailActivity : BaseActivity<ActivityMusicDetailBinding>(ActivityMusicDetailBinding::inflate) {
 
     private lateinit var music: MusicItem
     private var playlist: ArrayList<MusicItem> = arrayListOf()
@@ -59,9 +62,9 @@ class MusicDetailActivity : AppCompatActivity() {
     private lateinit var btnNext: ImageButton
     private lateinit var btnShuffle: ImageButton
     private lateinit var btnRepeat: ImageButton
-    private lateinit var btnDelete: ImageButton
+    private lateinit var btnOption: ImageButton
     private lateinit var btnBack: ImageButton
-    private lateinit var btnEditLyric: ImageButton
+    private lateinit var btnFavorite: ImageButton
     private lateinit var btnFetchLyric: ImageButton
     private lateinit var lyricView: LyricView
     private lateinit var editLyricContainer: LinearLayout
@@ -75,6 +78,9 @@ class MusicDetailActivity : AppCompatActivity() {
     private var pendingLyricContent: String? = null
     private var pendingLyricFormat: LyricUtils.LyricFormat? = null
     private var isUserSeeking = false
+    private var pendingSystemSound: PendingSystemSound? = null
+
+    private enum class PendingSystemSound { RINGTONE, ALARM }
 
     private val handler = Handler(Looper.getMainLooper())
     private val progressRunnable = object : Runnable {
@@ -108,10 +114,22 @@ class MusicDetailActivity : AppCompatActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_music_detail)
+    private val writeSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val pending = pendingSystemSound
+        pendingSystemSound = null
+        if (MusicOptionUtils.canWriteSettings(this) && pending != null) {
+            when (pending) {
+                PendingSystemSound.RINGTONE -> applyRingtone()
+                PendingSystemSound.ALARM -> applyAlarm()
+            }
+        } else if (pending != null) {
+            showToast(getString(R.string.write_settings_required))
+        }
+    }
 
+    override fun initView() {
         window.statusBarColor = getColor(R.color.detail_bg)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             @Suppress("DEPRECATION")
@@ -135,7 +153,7 @@ class MusicDetailActivity : AppCompatActivity() {
         applyIntentExtras(intent)
 
         musicPlayerService = MusicPlayerService.getInstance(this)
-        initViews()
+        bindViews()
         bindMusicInfo()
         setupActions()
         setupPlayerListener()
@@ -165,6 +183,12 @@ class MusicDetailActivity : AppCompatActivity() {
         super.onResume()
         handler.post(progressRunnable)
         syncPlaybackState()
+        if (::tvTitle.isInitialized) {
+            tvTitle.isSelected = true
+        }
+        if (::btnFavorite.isInitialized && ::music.isInitialized) {
+            updateFavoriteIcon()
+        }
     }
 
     private fun applyIntentExtras(intent: Intent) {
@@ -218,26 +242,26 @@ class MusicDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun initViews() {
-        tvTitle = findViewById(R.id.tvTitle)
-        tvCurrentTime = findViewById(R.id.tvCurrentTime)
-        tvTotalTime = findViewById(R.id.tvTotalTime)
-        progressLyrics = findViewById(R.id.progressLyrics)
-        seekBar = findViewById(R.id.seekBar)
-        btnPlayPause = findViewById(R.id.btnPlayPause)
-        btnPrevious = findViewById(R.id.btnPrevious)
-        btnNext = findViewById(R.id.btnNext)
-        btnShuffle = findViewById(R.id.btnShuffle)
-        btnRepeat = findViewById(R.id.btnRepeat)
-        btnDelete = findViewById(R.id.btnDelete)
-        btnBack = findViewById(R.id.btnBack)
-        btnEditLyric = findViewById(R.id.btnEditLyric)
-        btnFetchLyric = findViewById(R.id.btnFetchLyric)
-        lyricView = findViewById(R.id.lyricView)
-        editLyricContainer = findViewById(R.id.editLyricContainer)
-        etLyrics = findViewById(R.id.etLyrics)
-        btnSaveLyric = findViewById(R.id.btnSaveLyric)
-        btnCancelEdit = findViewById(R.id.btnCancelEdit)
+    private fun bindViews() {
+        tvTitle = binding.tvTitle
+        tvCurrentTime = binding.tvCurrentTime
+        tvTotalTime = binding.tvTotalTime
+        progressLyrics = binding.progressLyrics
+        seekBar = binding.seekBar
+        btnPlayPause = binding.btnPlayPause
+        btnPrevious = binding.btnPrevious
+        btnNext = binding.btnNext
+        btnShuffle = binding.btnShuffle
+        btnRepeat = binding.btnRepeat
+        btnOption = binding.btnOption
+        btnBack = binding.btnBack
+        btnFavorite = binding.btnFavorite
+        btnFetchLyric = binding.btnFetchLyric
+        lyricView = binding.lyricView
+        editLyricContainer = binding.editLyricContainer
+        etLyrics = binding.etLyrics
+        btnSaveLyric = binding.btnSaveLyric
+        btnCancelEdit = binding.btnCancelEdit
 
         lyricView.onLineClickListener = { line ->
             if (lyricsSynced) {
@@ -250,19 +274,21 @@ class MusicDetailActivity : AppCompatActivity() {
 
     private fun bindMusicInfo() {
         tvTitle.text = music.title
+        tvTitle.isSelected = true
         val duration = if (music.duration > 0) music.duration else 0L
         tvTotalTime.text = MusicUtils.formatDuration(duration)
         tvCurrentTime.text = MusicUtils.formatDuration(0)
         seekBar.progress = 0
         lyricView.reset()
+        updateFavoriteIcon()
     }
 
     private fun setupActions() {
         btnBack.setOnClickListener {
             if (isEditingLyrics) exitEditMode() else finish()
         }
-        btnDelete.setOnClickListener { confirmDelete() }
-        btnEditLyric.setOnClickListener { enterEditMode() }
+        btnOption.setOnClickListener { showOptionsMenu(it) }
+        btnFavorite.setOnClickListener { toggleFavorite() }
         btnFetchLyric.setOnClickListener { fetchSyncedLyrics() }
         btnCancelEdit.setOnClickListener { exitEditMode() }
         btnSaveLyric.setOnClickListener { chooseFormatAndSave() }
@@ -299,11 +325,214 @@ class MusicDetailActivity : AppCompatActivity() {
         })
     }
 
+    private fun showOptionsMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menuInflater.inflate(R.menu.menu_music_detail_options, popup.menu)
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_edit_lyric -> {
+                    enterEditMode()
+                    true
+                }
+                R.id.action_delete -> {
+                    confirmDelete()
+                    true
+                }
+                R.id.action_sleep_timer -> {
+                    showSleepTimerDialog()
+                    true
+                }
+                R.id.action_set_ringtone -> {
+                    requestRingtoneOrAlarm(PendingSystemSound.RINGTONE)
+                    true
+                }
+                R.id.action_set_alarm -> {
+                    requestRingtoneOrAlarm(PendingSystemSound.ALARM)
+                    true
+                }
+                R.id.action_download -> {
+                    downloadCurrentTrack()
+                    true
+                }
+                R.id.action_detail -> {
+                    showTrackDetail()
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun showSleepTimerDialog() {
+        val options = arrayOf(
+            getString(R.string.sleep_timer_off),
+            "15 phút",
+            "30 phút",
+            "45 phút",
+            "60 phút",
+            "90 phút"
+        )
+        val minutes = intArrayOf(0, 15, 30, 45, 60, 90)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.sleep_timer_title)
+            .setItems(options) { _, which ->
+                val mins = minutes[which]
+                if (mins <= 0) {
+                    musicPlayerService.cancelSleepTimer()
+                    showToast(getString(R.string.sleep_timer_cancelled))
+                } else {
+                    musicPlayerService.setOnSleepTimerFinishedListener {
+                        runOnUiThread {
+                            updatePlayPauseIcon(false)
+                            updateNotification()
+                            showToast(getString(R.string.sleep_timer_done))
+                        }
+                    }
+                    musicPlayerService.scheduleSleepTimer(mins)
+                    showToast(getString(R.string.sleep_timer_set, mins))
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun requestRingtoneOrAlarm(kind: PendingSystemSound) {
+        if (!MusicOptionUtils.canWriteSettings(this)) {
+            pendingSystemSound = kind
+            writeSettingsLauncher.launch(MusicOptionUtils.writeSettingsIntent(this))
+            showToast(getString(R.string.write_settings_required))
+            return
+        }
+        when (kind) {
+            PendingSystemSound.RINGTONE -> applyRingtone()
+            PendingSystemSound.ALARM -> applyAlarm()
+        }
+    }
+
+    private fun applyRingtone() {
+        progressLyrics.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                MusicOptionUtils.setAsRingtone(this@MusicDetailActivity, music)
+            }
+            progressLyrics.visibility = View.GONE
+            if (result.message == "NEED_WRITE_SETTINGS") {
+                requestRingtoneOrAlarm(PendingSystemSound.RINGTONE)
+            } else {
+                showToast(result.message)
+            }
+        }
+    }
+
+    private fun applyAlarm() {
+        progressLyrics.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                MusicOptionUtils.setAsAlarm(this@MusicDetailActivity, music)
+            }
+            progressLyrics.visibility = View.GONE
+            if (result.message == "NEED_WRITE_SETTINGS") {
+                requestRingtoneOrAlarm(PendingSystemSound.ALARM)
+            } else {
+                showToast(result.message)
+            }
+        }
+    }
+
+    private fun downloadCurrentTrack() {
+        showToast(getString(R.string.downloading_track))
+        progressLyrics.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                MusicOptionUtils.downloadTrack(this@MusicDetailActivity, music)
+            }
+            progressLyrics.visibility = View.GONE
+            showToast(result.message)
+        }
+    }
+
+    private fun updateFavoriteIcon() {
+        lifecycleScope.launch {
+            val favored = withContext(Dispatchers.IO) {
+                MusicOptionUtils.isFavorite(this@MusicDetailActivity, music)
+            }
+            if (favored) {
+                btnFavorite.setImageResource(R.drawable.ic_favorite_filled)
+                btnFavorite.setColorFilter(getColor(R.color.detail_accent))
+            } else {
+                btnFavorite.setImageResource(R.drawable.ic_favorite_border)
+                btnFavorite.setColorFilter(getColor(R.color.white))
+            }
+        }
+    }
+
+    private fun toggleFavorite() {
+        btnFavorite.isEnabled = false
+        lifecycleScope.launch {
+            val currentlyFavorite = withContext(Dispatchers.IO) {
+                MusicOptionUtils.isFavorite(this@MusicDetailActivity, music)
+            }
+            if (currentlyFavorite) {
+                showToast(getString(R.string.removing_favorite))
+            } else {
+                showToast(getString(R.string.adding_favorite))
+            }
+            progressLyrics.visibility = View.VISIBLE
+            val result = withContext(Dispatchers.IO) {
+                MusicOptionUtils.toggleFavorite(this@MusicDetailActivity, music)
+            }
+            progressLyrics.visibility = View.GONE
+            btnFavorite.isEnabled = true
+
+            when {
+                result.message == "NEED_DELETE_PERMISSION" && result.music != null -> {
+                    val pendingIntent = MusicUtils.createDeleteRequest(
+                        this@MusicDetailActivity,
+                        result.music
+                    )
+                    if (pendingIntent != null) {
+                        deletePermissionLauncher.launch(
+                            IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                        )
+                    } else {
+                        showToast("Không có quyền xóa khỏi Favorite")
+                    }
+                }
+                result.success -> {
+                    val removedCurrent =
+                        currentlyFavorite && MusicOptionUtils.isInFavorite(music)
+                    showToast(
+                        if (currentlyFavorite) getString(R.string.favorite_removed)
+                        else getString(R.string.favorite_added)
+                    )
+                    if (removedCurrent) {
+                        stopIfPlaying()
+                        setResult(RESULT_DELETED, Intent().putExtra(EXTRA_MUSIC, music))
+                        finish()
+                    } else {
+                        updateFavoriteIcon()
+                    }
+                }
+                else -> showToast(result.message)
+            }
+        }
+    }
+
+    private fun showTrackDetail() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.option_detail)
+            .setMessage(MusicOptionUtils.buildDetailText(music))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     private fun enterEditMode() {
         isEditingLyrics = true
         lyricView.visibility = View.GONE
         editLyricContainer.visibility = View.VISIBLE
-        btnEditLyric.visibility = View.GONE
+        btnOption.visibility = View.GONE
+        btnFavorite.visibility = View.GONE
         btnFetchLyric.visibility = View.GONE
 
         lifecycleScope.launch {
@@ -329,7 +558,8 @@ class MusicDetailActivity : AppCompatActivity() {
         hideKeyboard()
         editLyricContainer.visibility = View.GONE
         lyricView.visibility = View.VISIBLE
-        btnEditLyric.visibility = View.VISIBLE
+        btnOption.visibility = View.VISIBLE
+        btnFavorite.visibility = View.VISIBLE
         btnFetchLyric.visibility = View.VISIBLE
     }
 

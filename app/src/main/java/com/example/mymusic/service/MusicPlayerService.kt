@@ -2,6 +2,8 @@ package com.example.mymusic.service
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
@@ -16,12 +18,23 @@ class MusicPlayerService private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val exoPlayer: ExoPlayer = buildPlayer(appContext)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var originalPlaylist: List<MusicItem> = emptyList()
     private var playOrder: MutableList<Int> = mutableListOf()
     private var orderPosition: Int = -1
     private var shuffleEnabled: Boolean = false
     private var onPlaylistChanged: ((MusicItem) -> Unit)? = null
     private var onTrackEndedNoNext: (() -> Unit)? = null
+    private var onSleepTimerFinished: (() -> Unit)? = null
+    private var sleepEndAtMs: Long = 0L
+
+    private val sleepTimerRunnable = Runnable {
+        pause()
+        MusicNotificationService.setPlaying(false)
+        sleepEndAtMs = 0L
+        onSleepTimerFinished?.invoke()
+        notifyWidget()
+    }
 
     init {
         exoPlayer.repeatMode = Player.REPEAT_MODE_OFF
@@ -68,6 +81,25 @@ class MusicPlayerService private constructor(context: Context) {
     fun setOnTrackEndedNoNextListener(listener: (() -> Unit)?) {
         onTrackEndedNoNext = listener
     }
+
+    fun setOnSleepTimerFinishedListener(listener: (() -> Unit)?) {
+        onSleepTimerFinished = listener
+    }
+
+    fun scheduleSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        if (minutes <= 0) return
+        val delay = minutes * 60_000L
+        sleepEndAtMs = System.currentTimeMillis() + delay
+        mainHandler.postDelayed(sleepTimerRunnable, delay)
+    }
+
+    fun cancelSleepTimer() {
+        mainHandler.removeCallbacks(sleepTimerRunnable)
+        sleepEndAtMs = 0L
+    }
+
+    fun hasSleepTimer(): Boolean = sleepEndAtMs > System.currentTimeMillis()
 
     fun play(musicItem: MusicItem) {
         val index = originalPlaylist.indexOfFirst { it.id == musicItem.id && it.path == musicItem.path }
@@ -216,6 +248,7 @@ class MusicPlayerService private constructor(context: Context) {
     }
 
     fun release() {
+        cancelSleepTimer()
         exoPlayer.release()
         INSTANCE = null
     }

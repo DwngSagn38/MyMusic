@@ -82,6 +82,7 @@
             android:id="@+id/btnMore"
             android:layout_width="40dp"
             android:layout_height="40dp"
+            android:visibility="gone"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@android:drawable/ic_menu_more"
             app:layout_constraintBottom_toBottomOf="parent"

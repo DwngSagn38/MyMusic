@@ -1,14 +1,14 @@
 package com.example.mymusic
 
-import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentActivity
-import androidx.viewpager2.adapter.FragmentStateAdapter
-import androidx.viewpager2.widget.ViewPager2
 import android.content.Intent
 import android.util.Log
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
+import com.example.mymusic.base.BaseActivity
+import com.example.mymusic.databinding.ActivityMainBinding
 import com.example.mymusic.fragment.AudiusSearchFragment
 import com.example.mymusic.fragment.DriveBrowserFragment
 import com.example.mymusic.fragment.LocalMusicFragment
@@ -18,27 +18,17 @@ import com.example.mymusic.model.MusicItem
 import com.example.mymusic.service.MusicNotificationService
 import com.example.mymusic.service.MusicPlayerService
 import com.example.mymusic.utils.Common.showToast
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity<ActivityMainBinding>(ActivityMainBinding::inflate) {
 
-    private lateinit var tabLayout: TabLayout
-    private lateinit var viewPager: ViewPager2
-    private lateinit var fabPlayPause: FloatingActionButton
     private var currentMusic: MusicItem? = null
     private var isPlaying = false
     private lateinit var musicPlayerService: MusicPlayerService
-    private var notificationService: MusicNotificationService? = null
     private var currentPlaylist: List<MusicItem> = emptyList()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
+    override fun initView() {
         musicPlayerService = MusicPlayerService.getInstance(this)
-        initViews()
         setupViewPager()
         setupFab()
         setupNotificationService()
@@ -51,17 +41,11 @@ class MainActivity : AppCompatActivity() {
         // mở detail từ notification có thể recreate MainActivity và làm dừng nhạc.
     }
 
-    private fun initViews() {
-        tabLayout = findViewById(R.id.tabLayout)
-        viewPager = findViewById(R.id.viewPager)
-        fabPlayPause = findViewById(R.id.fabPlayPause)
-    }
-
     private fun setupViewPager() {
         val adapter = MusicPagerAdapter(this)
-        viewPager.adapter = adapter
+        binding.viewPager.adapter = adapter
 
-        TabLayoutMediator(tabLayout, viewPager) { tab, position ->
+        TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
             tab.text = when (position) {
                 0 -> getString(R.string.local_music)
                 1 -> getString(R.string.youtube_download)
@@ -72,14 +56,14 @@ class MainActivity : AppCompatActivity() {
             }
         }.attach()
 
-        viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+        binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
                 setupFragmentListeners(adapter)
             }
         })
 
-        viewPager.post {
+        binding.viewPager.post {
             setupFragmentListeners(adapter)
         }
     }
@@ -127,7 +111,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupFab() {
-        fabPlayPause.setOnClickListener {
+        binding.fabPlayPause.setOnClickListener {
             if (isPlaying) {
                 pauseMusic()
             } else {
@@ -139,13 +123,10 @@ class MainActivity : AppCompatActivity() {
     private fun playMusic(music: MusicItem) {
         try {
             currentMusic = music
-            // Cập nhật notification trước khi phát
             MusicNotificationService.setCurrentMusic(music)
             MusicNotificationService.setPlaying(true)
-            
-            // Nếu chưa có playlist hoặc bài hát không có trong playlist, tạo playlist mới
+
             if (currentPlaylist.isEmpty() || !currentPlaylist.contains(music)) {
-                // Lấy tất cả nhạc từ fragment hiện tại
                 val allMusic = getAllMusicFromFragments()
                 if (allMusic.isNotEmpty()) {
                     val index = allMusic.indexOf(music).takeIf { it >= 0 } ?: 0
@@ -169,7 +150,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun getAllMusicFromFragments(): List<MusicItem> {
-        val adapter = viewPager.adapter as? MusicPagerAdapter
+        val adapter = binding.viewPager.adapter as? MusicPagerAdapter
         val localFragment = adapter?.getFragment(0) as? LocalMusicFragment
         return localFragment?.getMusicList() ?: emptyList()
     }
@@ -198,56 +179,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun playNext() {
-        if (musicPlayerService.playNext()) {
-            currentMusic = musicPlayerService.getCurrentMusic()
-            isPlaying = true
-            updateFabIcon()
-            updateNotification()
-        }
-    }
-
-    private fun playPrevious() {
-        if (musicPlayerService.playPrevious()) {
-            currentMusic = musicPlayerService.getCurrentMusic()
-            isPlaying = true
-            updateFabIcon()
-            updateNotification()
-        }
-    }
-
-    private fun toggleRepeat() {
-        val repeatMode = musicPlayerService.toggleRepeat()
-        val isRepeat = repeatMode == Player.REPEAT_MODE_ONE
-        MusicNotificationService.setRepeat(isRepeat)
-        updateNotification()
-        showToast(
-            when (repeatMode) {
-                Player.REPEAT_MODE_ONE -> "Lặp lại 1 bài"
-                Player.REPEAT_MODE_ALL -> "Lặp lại tất cả"
-                else -> "Không lặp lại"
-            }
-        )
-    }
-
     private fun setupNotificationService() {
         Log.d("MainActivity", "Setting up notification service")
-        
-        // Start service
+
         val serviceIntent = Intent(this, MusicNotificationService::class.java)
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent)
-                Log.d("MainActivity", "Foreground service started")
             } else {
                 startService(serviceIntent)
-                Log.d("MainActivity", "Service started")
             }
         } catch (e: Exception) {
             Log.e("MainActivity", "Error starting service", e)
         }
 
-        // Notification tự điều khiển player; listener chỉ sync UI trên Main
         MusicNotificationService.setOnPlayPauseListener {
             isPlaying = musicPlayerService.isPlaying()
             currentMusic = musicPlayerService.getCurrentMusic() ?: currentMusic
@@ -263,11 +208,8 @@ class MainActivity : AppCompatActivity() {
             isPlaying = musicPlayerService.isPlaying()
             updateFabIcon()
         }
-        MusicNotificationService.setOnRepeatListener {
-            // repeat đã xử lý trong notification service
-        }
+        MusicNotificationService.setOnRepeatListener { }
 
-        // Setup playlist changed listener
         musicPlayerService.setOnPlaylistChangedListener { music ->
             currentMusic = music
             isPlaying = true
@@ -294,14 +236,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateNotification() {
         if (currentMusic != null) {
-            Log.d("MainActivity", "Updating notification for: ${currentMusic?.title}, isPlaying: $isPlaying")
-            // Cập nhật thông tin trước
             MusicNotificationService.setCurrentMusic(currentMusic)
             MusicNotificationService.setPlaying(isPlaying)
             val repeatMode = musicPlayerService.getRepeatMode()
             MusicNotificationService.setRepeat(repeatMode == Player.REPEAT_MODE_ONE)
-            
-            // Đảm bảo service đang chạy và update notification
+
             val serviceIntent = Intent(this, MusicNotificationService::class.java)
             serviceIntent.action = "UPDATE_NOTIFICATION"
             try {
@@ -310,17 +249,14 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     startService(serviceIntent)
                 }
-                Log.d("MainActivity", "Notification service started")
             } catch (e: Exception) {
                 Log.e("MainActivity", "Error updating notification", e)
             }
-        } else {
-            Log.w("MainActivity", "Cannot update notification: currentMusic is null")
         }
     }
 
     private fun updateFabIcon() {
-        fabPlayPause.setImageResource(
+        binding.fabPlayPause.setImageResource(
             if (isPlaying) android.R.drawable.ic_media_pause
             else android.R.drawable.ic_media_play
         )
@@ -346,8 +282,6 @@ class MainActivity : AppCompatActivity() {
             return fragment
         }
 
-        fun getFragment(position: Int): Fragment? {
-            return fragments[position]
-        }
+        fun getFragment(position: Int): Fragment? = fragments[position]
     }
 }

@@ -3,12 +3,10 @@ package com.example.mymusic.adapter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.mymusic.R
+import com.example.mymusic.base.BaseAdapter
+import com.example.mymusic.databinding.ItemMusicBinding
 import com.example.mymusic.model.MusicItem
 import com.example.mymusic.utils.MusicUtils
 import kotlinx.coroutines.CoroutineScope
@@ -19,47 +17,50 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 class MusicAdapter(
-    private val musicList: MutableList<MusicItem>,
+    musicList: MutableList<MusicItem> = mutableListOf(),
     private val onItemClick: (MusicItem) -> Unit,
     private val onMoreClick: (MusicItem, View) -> Unit,
     private val onItemLongClick: ((MusicItem) -> Unit)? = null,
     private val onSelectionChanged: ((selectedCount: Int) -> Unit)? = null
-) : RecyclerView.Adapter<MusicAdapter.MusicViewHolder>() {
+) : BaseAdapter<ItemMusicBinding, MusicItem>() {
 
     private val adapterScope = CoroutineScope(Dispatchers.Main + Job())
     private val selectedKeys = linkedSetOf<String>()
     private var selectionMode = false
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MusicViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_music, parent, false)
-        return MusicViewHolder(view)
+    init {
+        if (musicList.isNotEmpty()) {
+            listData.addAll(musicList)
+        }
     }
 
-    override fun onBindViewHolder(holder: MusicViewHolder, position: Int) {
-        holder.bind(musicList[position])
-    }
+    override fun createBinding(
+        inflater: LayoutInflater,
+        parent: ViewGroup,
+        viewType: Int
+    ): ItemMusicBinding = ItemMusicBinding.inflate(inflater, parent, false)
 
-    override fun onViewRecycled(holder: MusicViewHolder) {
+    override fun creatVH(binding: ItemMusicBinding): RecyclerView.ViewHolder =
+        MusicViewHolder(binding)
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
-        holder.clearThumbnailLoad()
+        (holder as? MusicViewHolder)?.clearThumbnailLoad()
     }
-
-    override fun getItemCount() = musicList.size
 
     fun updateList(newList: List<MusicItem>) {
-        musicList.clear()
-        musicList.addAll(newList)
+        listData.clear()
+        listData.addAll(newList)
         val validKeys = newList.map { keyOf(it) }.toSet()
         selectedKeys.retainAll(validKeys)
         notifyDataSetChanged()
         onSelectionChanged?.invoke(selectedKeys.size)
     }
 
-    fun getMusicList(): List<MusicItem> = musicList.toList()
+    fun getMusicList(): List<MusicItem> = listData.toList()
 
     fun getSelectedItems(): List<MusicItem> =
-        musicList.filter { selectedKeys.contains(keyOf(it)) }
+        listData.filter { selectedKeys.contains(keyOf(it)) }
 
     fun isSelectionMode(): Boolean = selectionMode
 
@@ -85,21 +86,21 @@ class MusicAdapter(
 
     fun toggleSelectAll() {
         if (!selectionMode) return
-        if (selectedKeys.size == musicList.size) {
+        if (selectedKeys.size == listData.size) {
             selectedKeys.clear()
         } else {
             selectedKeys.clear()
-            musicList.forEach { selectedKeys.add(keyOf(it)) }
+            listData.forEach { selectedKeys.add(keyOf(it)) }
         }
         notifyDataSetChanged()
         onSelectionChanged?.invoke(selectedKeys.size)
     }
 
     fun removeItem(music: MusicItem) {
-        val index = musicList.indexOfFirst { it.id == music.id && it.path == music.path }
+        val index = listData.indexOfFirst { it.id == music.id && it.path == music.path }
         if (index >= 0) {
             selectedKeys.remove(keyOf(music))
-            musicList.removeAt(index)
+            listData.removeAt(index)
             notifyItemRemoved(index)
             onSelectionChanged?.invoke(selectedKeys.size)
         }
@@ -107,7 +108,7 @@ class MusicAdapter(
 
     fun removeItems(items: List<MusicItem>) {
         items.forEach { selectedKeys.remove(keyOf(it)) }
-        musicList.removeAll { item ->
+        listData.removeAll { item ->
             items.any { it.id == item.id && it.path == item.path }
         }
         notifyDataSetChanged()
@@ -122,62 +123,56 @@ class MusicAdapter(
         onSelectionChanged?.invoke(selectedKeys.size)
     }
 
-    inner class MusicViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val cbSelect: CheckBox = itemView.findViewById(R.id.cbSelect)
-        private val ivMusicIcon: ImageView = itemView.findViewById(R.id.ivMusicIcon)
-        private val tvTitle: TextView = itemView.findViewById(R.id.tvTitle)
-        private val tvArtist: TextView = itemView.findViewById(R.id.tvArtist)
-        private val tvDuration: TextView = itemView.findViewById(R.id.tvDuration)
-        private val btnMore: ImageButton = itemView.findViewById(R.id.btnMore)
+    inner class MusicViewHolder(
+        binding: ItemMusicBinding
+    ) : BaseVH<MusicItem>(binding) {
         private var thumbnailJob: Job? = null
         private var boundKey: String = ""
 
-        fun bind(music: MusicItem) {
-            boundKey = "${music.id}_${music.path}"
-            tvTitle.text = music.title
-            tvArtist.text = music.artist
-            tvDuration.text = formatDuration(music.duration)
-            ivMusicIcon.setImageResource(R.drawable.logo)
-            ivMusicIcon.clipToOutline = true
+        override fun onItemClickListener(data: MusicItem) {
+            if (selectionMode) {
+                toggleSelection(data)
+                notifyItemChanged(bindingAdapterPosition)
+            } else {
+                onItemClick(data)
+            }
+        }
 
-            cbSelect.visibility = if (selectionMode) View.VISIBLE else View.GONE
-            btnMore.visibility = if (selectionMode) View.GONE else View.VISIBLE
-            cbSelect.setOnCheckedChangeListener(null)
-            cbSelect.isChecked = selectedKeys.contains(keyOf(music))
-            cbSelect.setOnClickListener {
+        override fun bind(data: MusicItem) {
+            super.bind(data)
+            boundKey = "${data.id}_${data.path}"
+            binding.tvTitle.text = data.title
+            binding.tvArtist.text = data.artist
+            binding.tvDuration.text = formatDuration(data.duration)
+            binding.ivMusicIcon.setImageResource(R.drawable.logo)
+            binding.ivMusicIcon.clipToOutline = true
+
+            binding.cbSelect.visibility = if (selectionMode) View.VISIBLE else View.GONE
+            binding.btnMore.visibility = if (selectionMode) View.GONE else View.VISIBLE
+            binding.cbSelect.setOnCheckedChangeListener(null)
+            binding.cbSelect.isChecked = selectedKeys.contains(keyOf(data))
+            binding.cbSelect.setOnClickListener {
                 if (!selectionMode) return@setOnClickListener
-                toggleSelection(music)
-                cbSelect.isChecked = selectedKeys.contains(keyOf(music))
+                toggleSelection(data)
+                binding.cbSelect.isChecked = selectedKeys.contains(keyOf(data))
             }
 
             clearThumbnailLoad()
             val key = boundKey
             thumbnailJob = adapterScope.launch {
                 val bitmap = withContext(Dispatchers.IO) {
-                    MusicUtils.loadThumbnail(itemView.context, music)
+                    MusicUtils.loadThumbnail(binding.root.context, data)
                 }
                 if (boundKey == key && bitmap != null) {
-                    ivMusicIcon.setImageBitmap(bitmap)
+                    binding.ivMusicIcon.setImageBitmap(bitmap)
                 }
             }
 
-            itemView.setOnClickListener {
-                if (selectionMode) {
-                    toggleSelection(music)
-                    cbSelect.isChecked = selectedKeys.contains(keyOf(music))
-                } else {
-                    onItemClick(music)
-                }
-            }
-
-            itemView.setOnLongClickListener {
-                onItemLongClick?.invoke(music)
+            binding.root.setOnLongClickListener {
+                onItemLongClick?.invoke(data)
                 true
             }
-
-            btnMore.setOnClickListener {
-                onMoreClick(music, it)
-            }
+            binding.btnMore.setOnClickListener { onMoreClick(data, it) }
         }
 
         fun clearThumbnailLoad() {

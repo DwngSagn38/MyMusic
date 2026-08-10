@@ -110,5 +110,25 @@
     <string name="audius_no_results">Không có kết quả. Thử từ khóa khác.</string>
     <string name="audius_query_required">Nhập tên bài hát hoặc ca sĩ</string>
     <string name="audius_load_failed">Không tải được danh sách Audius</string>
+    <string name="options">Tùy chọn</string>
+    <string name="option_edit">Sửa lyric</string>
+    <string name="option_delete">Xóa</string>
+    <string name="option_sleep_timer">Hẹn giờ tắt nhạc</string>
+    <string name="option_set_ringtone">Cài nhạc chuông cuộc gọi</string>
+    <string name="option_set_alarm">Cài nhạc báo thức</string>
+    <string name="option_download">Tải về máy</string>
+    <string name="option_favorite">Favorite</string>
+    <string name="option_detail">Chi tiết</string>
+    <string name="sleep_timer_title">Hẹn giờ tắt nhạc</string>
+    <string name="sleep_timer_off">Tắt hẹn giờ</string>
+    <string name="sleep_timer_set">Sẽ tắt nhạc sau %1$d phút</string>
+    <string name="sleep_timer_cancelled">Đã hủy hẹn giờ</string>
+    <string name="sleep_timer_done">Hết giờ — đã dừng nhạc</string>
+    <string name="write_settings_required">Cần quyền sửa cài đặt hệ thống để đặt nhạc chuông/báo thức</string>
+    <string name="downloading_track">Đang tải bài hát...</string>
+    <string name="adding_favorite">Đang thêm vào Favorite...</string>
+    <string name="removing_favorite">Đang xóa khỏi Favorite...</string>
+    <string name="favorite_added">Đã thêm vào Favorite</string>
+    <string name="favorite_removed">Đã xóa khỏi Favorite</string>
 
 </resources>
